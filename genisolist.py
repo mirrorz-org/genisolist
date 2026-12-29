@@ -153,6 +153,39 @@ def translations(section):
     return localized
 
 
+def select_distros(sections: dict, distros: list) -> dict:
+    """Keep all sections of the requested distros and the mirror settings."""
+    selected = {}
+    requested = set(distros)
+    missing = requested.copy()
+    for name, section in sections.items():
+        if not name.startswith("%"):
+            distro = section.get("distro")
+            if distro not in requested:
+                continue
+            missing.discard(distro)
+        selected[name] = section
+    if missing:
+        raise ValueError("Unknown distro(s): " + ", ".join(sorted(missing)))
+    return selected
+
+
+def get_locations(section: dict, aliases: list) -> list:
+    if "location" in section:
+        locations = [section["location"]]
+    else:
+        locations = []
+        i = 0
+        while True:
+            location = section.get(f"location_{i}", None)
+            if location is None:
+                break
+            locations.append(location)
+            i += 1
+    assert locations, "No location found in section"
+    return [aliases_replace(aliases, loc) for loc in locations]
+
+
 def parse_section(section: dict, root: Path, aliases: list) -> list:
     """
     Parse a distribution section and return a list of sorted file items.
@@ -189,20 +222,7 @@ def parse_section(section: dict, root: Path, aliases: list) -> list:
 
     localized = translations(section)
 
-    if "location" in section:
-        locations = [section["location"]]
-    else:
-        locations = []
-        i = 0
-        while True:
-            location = section.get(f"location_{i}", None)
-            if location is None:
-                break
-            locations.append(location)
-            i += 1
-    assert locations, "No location found in section"
-    locations = [aliases_replace(aliases, loc) for loc in locations]
-
+    locations = get_locations(section, aliases)
     pattern_use_name = str2bool(section.get("pattern_use_name", "false"))
     pattern = section.get("pattern", "")
     assert pattern, "No pattern found in section"
@@ -470,6 +490,13 @@ if __name__ == "__main__":
 
     parser = ArgumentParser("genisolist")
     parser.add_argument("ini", help="Path to the ini file.", type=Path)
+    parser.add_argument(
+        "-T",
+        "--test",
+        nargs="+",
+        metavar="DISTRO",
+        help="Only process the specified distro names (before translation)",
+    )
     parser.add_argument("--strict", help="Enable strict mode", action="store_true")
     parser.add_argument(
         "--lang",
@@ -486,6 +513,11 @@ if __name__ == "__main__":
         sys.exit(1)
 
     sections = process_ini(args.ini)
+    if args.test:
+        try:
+            sections = select_distros(sections, args.test)
+        except ValueError as e:
+            parser.error(str(e))
     print(
         json.dumps(
             gen_from_sections(
