@@ -200,6 +200,21 @@ DEBUG:__main__:Location: github-release/googlefonts/noto-fonts/LatestRelease/*
 python utils/rsync-stub-generator.py rsync://rsync.mirrors.ustc.edu.cn/archlinux --dist /tmp/genisolist/archlinux
 ```
 
+如果只想试运行部分配置，可用 `-T`（`--test`）指定一个或多个 `distro`。名称按配置中的原文精确匹配，含空格时请加引号。即使设置了 `--lang en_US`，也仍用翻译前的名称。每个名称对应的所有 section 都会参与匹配，别名和排序规则保持不变。名称不存在时会报错，名称存在但没有匹配文件时不会输出该项。
+
+```shell
+python3 genisolist.py example.ini -T "Arch Linux" VLC
+```
+
+没有本地镜像时，可先给占位文件生成器传入镜像站的 rsync 根地址、`--ini` 和 `-T`。将 `--dist` 指向测试配置中 `%main%` 的 `root`，建议使用独立的空目录。以下命令只获取目录清单，之后修改规则可重复运行第二条命令：
+
+```shell
+python3 utils/rsync-stub-generator.py rsync://rsync.mirrors.ustc.edu.cn/ --ini example.ini -T "Arch Linux" --dist /tmp/genisolist
+python3 genisolist.py example.ini -T "Arch Linux"
+```
+
+生成器会应用别名，取每个 `location` 首个通配符之前的固定目录，合并重复或互相包含的目录后递归列出文件。为避免列出整个站点，路径必须以固定的镜像目录开头。占位文件大小为 0。
+
 对于镜像站点，推荐使用 **git submodule** 的方式引入本仓库：
 
 - 添加 submodule：
